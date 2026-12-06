@@ -51,6 +51,8 @@ Module 3b :
 the tools accepts zero inputs so the AI cannot speciy an employee ID- identity comes only from system metadata that runtime sets
 Module 3b:
 I built the guard with regex \b[Ee]\d{3}\b that blocks other employee IDs before any AI call, and the agent enforces a 4-call maximum to prevent runaway costs.
+Module 4: The claim decision is pure pythone code with no AI call, so text trying to give orders like pre-approved or pay noy cannot influence the approval.
+
 
 4. **API issues:** If Gemini is busy or has reached its API quota, `call_gemini()` will make 3 attempts with 1, 2 and then 4 seconds between each. If these all fail, it displays "I'm having trouble connecting right now." During my testing, this occurred when we reached our API quota.
 
@@ -66,7 +68,10 @@ The employee identify comes from system metadata set by the runtime layer,never 
    Module 3b:
    The agent uses a directed graph with fixed nodes and conditional routing so it can't loop forever, and the guard uses regex pattern matching to catch staff IDs before they reach the model.
 
+   Module 4 : A set of vendor,date tuples makes duplicate detection and the decision table in csv lets limit change without redeploying code.
+
 7. **Cost and time:** The `@traceable` decorator uploads information regarding how many tokens have been used to LangSmith. Creating an index involved 12 encoding operations and was achieved in around 13 seconds. Around 1 second is also added per search before Gemini produces a response.
+Module 4: The decide_claim() function costs zero tokens and runs in under 0.02 sec- only receipt reading uses AI.
 
 8. **What was developed:** Module 1: Only `call_gemini()`. Module 2: `split_into_rules()` to analyse 12 rules; `search()` to search within ChromaDB; and `found_rule_ids()` to validate sources. Aside from this, downloading, storage and the user interface were already available.
 
@@ -75,3 +80,5 @@ I built the claims tool with zero input security enforecement - all 7 tests pass
 
 Module 3b:
 I built guard.refusal_for() and the complete LangGraph agent with state management and routing - all 12 tests passed in 35 seconds.
+
+Module 4: I built only decide_claim()with three rules in the claim_rules.py.
