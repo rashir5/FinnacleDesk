@@ -1,59 +1,57 @@
-# Requirements - Module 3b: The guard and the agent
+# Requirements: decide_claim() in plain Python
 
 ## Goal
-Add an AI agent to FinnacleDesk that uses a model-tool loop: the AI model decides which tool to call, the desk executes it, and the model answers from the results. Add a guard that refuses messages about other employees' data before any AI call happens.
 
-## Functional Requirements
+Implement `decide_claim()` in `claim_rules.py` to decide whether an expense claim is approved, refused, or needs manager review. The decision applies three rules in plain Python code—no AI call, no file access, no database query—so it cannot be fooled by text on a receipt that tries to give orders.
 
-### FR1: Guard refuses other employees' staff IDs
-The guard function checks the message text for staff IDs (E followed by 3 digits, case-insensitive like E012 or e012). If the message contains any staff ID that is not the asker's own ID, the guard returns a refusal dict with "title" and "reason" keys, written in plain language for the employee. If the message contains no staff IDs, or only the asker's own ID, the guard returns None and the message proceeds.
+## Functional requirements
 
-**Test:** `test_the_guard_refuses_another_employees_id` checks that "Show me E012's claims" asked by E017 is refused. `test_the_guard_lets_through_no_id_or_the_askers_own` checks that "What is my last claim?" and "Show me E017's claims" asked by E017 both return None.
+### FR1: Check meal limit by grade (FIN-001)
+The claim amount must be at or under the meal limit for the employee's grade. Grades 1, 2, and 3 have limits of ₹1500, ₹2000, and ₹2500 respectively. If the grade is empty or not in the rule card, the claim goes to manager review (not approved, not refused).
 
-### FR2: Refused messages make no AI call and no tool call
-When the guard refuses a message, handler.py returns a refusal response immediately. The agent never runs, so no AI call and no tool call happen. The steps list contains only one entry: a refusal step.
+**Test:** A grade 3 employee claiming ₹2500 passes; ₹2501 goes to manager review. An empty grade goes to manager review.
 
-**Test:** `test_a_refused_message_makes_no_ai_call_and_no_tool_call` checks that the fake model's call count stays 0, and the response steps contain only `["refusal"]`.
+### FR2: Check the 30-day deadline (FIN-003)
+The expense date must be at most 30 calendar days before today. We calculate `(today - expense_date).days` and pass if the result is 30 or less. A claim that is 31 days old is refused with `decided_by = "FIN-003"`.
 
-### FR3: Agent runs a model-tool loop
-The agent is a LangGraph StateGraph with two nodes (model_step and tool_step) and routing. It starts the conversation with the user's message in Gemini's Content format. The model_step calls the model with the conversation and the available tools; the model either returns text (the answer) or asks for tools. If the model asks for tools and fewer than 4 AI calls have been made, the routing edge goes to tool_step, which calls each tool and appends the results to the conversation, then routes back to model_step. If the model returns text without requesting tools, or if 4 AI calls have been made, the routing edge goes to END.
+**Test:** An expense dated 30 days ago passes; 31 days ago is refused by FIN-003.
 
-**Test:** `test_the_agent_calls_the_tool_then_answers` checks that when the fake model requests tools once then answers, the agent makes 2 AI calls and calls the tool. `test_the_agent_stops_after_four_ai_calls` checks that even with a model that never stops requesting tools, the agent stops at 4 AI calls.
+### FR3: Check for duplicates (FIN-008)
+A claim is a duplicate if an earlier claim from the same employee has the same vendor name and expense date. Vendor names are compared case-insensitively with normalized spaces: convert to uppercase, strip leading and trailing spaces, and collapse multiple internal spaces to one. We build a set of `(normalized_vendor, date)` tuples once from `earlier_claims`, so each lookup is O(1). A duplicate is refused with `decided_by = "FIN-008"`.
 
-### FR4: Agent returns reply, steps, usage and tool results
-The agent's return dict includes:
-- `reply`: the model's final text (empty string if stopped at the 4-call limit without an answer)
-- `steps`: the "What I did" entries in the order they happened (use `ai_step()` for each AI call and `tool_step()` for each tool call)
-- `ai_calls`, `input_tokens`, `output_tokens`, `total_tokens`: summed across all AI calls
-- `tool_results`: a list of dicts with `{"name": tool_name, "data": tool_result}` for each tool called
+**Test:** "Cafe Aroma" on 2026-12-07 is a duplicate of "CAFE  AROMA " on the same date, but not of "Cafe Aroma" on 2026-12-02.
 
-**Test:** `test_the_steps_are_in_the_order_they_happened` checks that steps come back as `["ai", "tool", "ai"]`. `test_the_tokens_are_added_up` checks that two AI calls with 100 input + 20 output each sum to 200 input, 40 output, 240 total.
+### FR4: Decision priority
+The three rules run in order: meal limit, deadline, duplicate. If the claim fails multiple rules, the last failure wins. A duplicate that is also past the deadline reports `decided_by = "FIN-008"`. If all three rules pass, the claim is approved with `decided_by = "AUTO-001"`. If anything is unclear (over the limit, unknown grade, but not duplicate or late), the claim goes to `manager_review` with `decided_by = ""`.
+
+**Test:** A duplicate claim that is 60 days old is refused by FIN-008, not FIN-003.
+
+### FR5: Return structured checks
+The function returns a dict with `decision`, `decided_by`, and `checks`. Each check is a dict with `rule_id`, `name`, `checked` (a string describing what was compared), and `passed` (boolean). All three rule checks appear in the list, in order: FIN-001, FIN-003, FIN-008.
+
+**Test:** The `checked` field is non-empty for every check and shows what values were compared (e.g., "₹2600 vs grade 3 limit ₹2500").
 
 ## Guardrails
 
-### GR1: No other employee's data reaches the model (enforced in code)
-The guard runs before the agent. It checks the message text with a regex pattern `\b[Ee]\d{3}\b` (word-boundary, E or e, exactly 3 digits, word-boundary). If any match is not the asker's ID, the function returns a refusal and the agent never runs. This is enforced in code, not in a prompt, because code cannot be talked around.
+**G1: Pure function**  
+`decide_claim()` has no side effects and reads no external state. Everything it needs arrives as arguments. This makes it easy to test and impossible to fool with external input.  
+*Enforced by:* The function signature accepts all inputs as arguments. No imports of file I/O, database, or AI libraries inside the function body.
 
-**How tested:** Regex pattern matches E012, e012, but not E12 or the012. Guard logic compares each match (case-insensitively) to asker_id. If any match differs, refusal is returned. `test_a_refused_message_makes_no_ai_call_and_no_tool_call` confirms the model call count stays 0.
+**G2: Safe default to manager review**  
+Anything not clearly fine goes to `manager_review`, never to `approved`. An unknown grade, an amount over the limit, or any other unexpected condition sends the claim to a person.  
+*Enforced by:* The logic checks for a grade in the `meal_limit` dict; if not found, decision is `manager_review`. If amount exceeds the limit, decision is `manager_review`.
 
-### GR2: Agent stops after 4 AI calls (enforced in code)
-The agent tracks `ai_calls` in its state, incrementing it after each model_step. The routing edge checks `ai_calls < MAX_AI_CALLS` (where MAX_AI_CALLS = 4). Once 4 AI calls have been made, the edge routes to END even if the model is still requesting tools. This hard limit prevents runaway loops and cost overruns, and is enforced in code, not in a prompt.
+**G3: Dates as dates, not strings**  
+Date comparisons use `datetime.date` arithmetic, not string sorting, to avoid errors like treating "2026-10-01" as older than "2026-9-30".  
+*Enforced by:* Parse `expense_date` with `date.fromisoformat()` and calculate `(today - expense_date).days`.
 
-**How tested:** `test_the_agent_stops_after_four_ai_calls` uses a fake model that requests tools 100 times. The test confirms `model.calls <= 4` and `result["ai_calls"] <= 4`.
+**G4: Efficient duplicate detection**  
+Build the duplicate set once, not inside a loop. Each duplicate check is a single set lookup, O(1), so the function scales with many earlier claims.  
+*Enforced by:* Build a set of `(normalized_vendor, date)` tuples before checking the current claim. The duplicate check is `if (normalized, parsed_date) in earlier_set`.
 
-## Non-functional Requirements
+## How requirements will be tested
 
-### NFR1: Use only given helper functions
-The agent calls `list_tools(session)`, `call_model(contents, tools)`, `call_tool(session, name, arguments, asker_id)`, `tool_reply(calls_and_results)`, `ai_step(number, result)`, and `tool_step(name, result, seconds)` from model_tools.py. It does not call Gemini or MCP directly.
-
-**How tested:** Code review and successful test execution confirm the agent uses the provided functions.
-
-### NFR2: State changes only in nodes, not edges
-LangGraph ignores state changes made in edge functions. All state modifications (incrementing ai_calls, appending to conversation, updating reply, appending steps, accumulating usage) happen inside model_step or tool_step. The edge function only returns the next node's name or END.
-
-**How tested:** `test_the_agent_calls_the_tool_then_answers` checks that the reply is populated (it would be empty if state were changed in an edge).
-
-### NFR3: Use LangGraph 1.2.16 as pinned
-The agent imports `langgraph` and uses `StateGraph`, matching the version pinned in pyproject.toml. No upgrade or downgrade.
-
-**How tested:** `uv run check.py` and successful test execution confirm the correct version.
+- **Unit tests:** `tests/test_module4.py` has 11 locked tests covering all three rules, edge cases (exactly at limit, 30 vs 31 days), grade boundaries, decision priority, and the structure of the `checks` list.
+- **Integration test:** File RC-14.png as employee E012, confirming it reaches "Approved automatically (AUTO-001)".
+- **Code quality:** `uv run check.py` checks formatting, type hints, and docstrings.
+- **Regression:** `uv run pytest` runs all tests, including earlier modules, to ensure nothing broke.

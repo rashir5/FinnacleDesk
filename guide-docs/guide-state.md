@@ -1,10 +1,8 @@
-# G.U.I.D.E. State - Module 3b
+# Module 4 state
 
-**Current Stage:** Finish  
-**Completed Stages:** Start, Requirements, Execution Plan, Code Generation Plan, Code and Test Run
+**Current stage:** Finish  
+**Stages completed:** Requirements, Execution Plan, Code Generation Plan, Code and Test Run
 
-## Module
-Module 3b: The guard and the agent
+---
 
-## Status
-All stages complete. Ready to commit.
+This file tracks where we are in Module 4.

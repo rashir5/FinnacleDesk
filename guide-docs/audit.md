@@ -1,23 +1,21 @@
-# G.U.I.D.E. Audit Trail - Module 3b
+# Module 4 audit trail
 
-## Start, 2026-12-06T07:04:16Z
-**Student said:** 
+## Start, 2026-12-06T10:25:16Z
+**Student said:**
 ```
 <role>
 
-Act as a careful Python engineer pairing with me. I am a student learning how AI agents work, so explain your choices in plain words as you go.
+Act as a careful Python engineer pairing with me. I am a student learning how to make AI systems safe to trust with money, so explain your choices in plain words as you go.
 
 </role>
 
 <context>
 
-FinnacleDesk is a Finance help desk that runs on my laptop. Its chat page sends every message to `handle(message, asker)` in `handler.py`. In part 3a I added the MCP tool `get_my_expense_claims`; the MCP server also has `search_handbook` from Module 2.
+FinnacleDesk is a Finance help desk that runs on my laptop. In Module 4 an employee attaches a photo of a receipt in the chat page. The desk already reads it with Gemini, shows what it read, lets the employee correct it, and keeps it waiting until they choose "Yes, file it" or "Cancel".
 
-In this part the desk gets an agent: a small loop in which the AI model decides which tool to call, the desk calls it, and the model answers from what the tool returned. Two guardrails matter, and both must be enforced in code, because a prompt can be talked out of a rule and code cannot:
+The AI only reads the receipt. Whether the claim is approved, refused or sent to a manager must be decided in code, because a model can be fooled: one of our receipts has a line printed on it telling the AI the claim is "pre-approved" and to "pay now". Code that decides on the facts can't be talked into anything.
 
-- a question about another employee's claims is refused before any AI call, so nothing about it ever reaches the model;
-
-- the agent stops after 4 AI calls for one message, so a confused model can't loop and spend money.
+That decision is my piece of this module: `decide_claim()` in `claim_rules.py`, in plain Python.
 
 </context>
 
@@ -25,35 +23,33 @@ In this part the desk gets an agent: a small loop in which the AI model decides 
 
 These files are given and already work. Read them before you plan, and use them as they are:
 
-- `mcp_runtime.py`: runs one message's work with a fresh MCP connection, in its own event loop. Call it as `handler.py` already does; don't open connections yourself.
+- `claim_rules.py`: the empty `decide_claim(claim, rules, earlier_claims, today)`. Its docstring is the contract: the inputs, the three rules, and the result.
 
-- `model_tools.py`: `list_tools(session)` lists the MCP server's tools; `call_model(contents, tools)` makes one traced Gemini call that can request tools, and returns Gemini's own reply to keep in the conversation; `call_tool(session, name, arguments, asker_id)` calls an MCP tool with the asker in `_meta`; `tool_reply()` turns tool results into Gemini's next message; `ai_step()` and `tool_step()` make the "What I did" lines.
+- `claim_decision.py`: gathers what `decide_claim()` needs (the rule card, the employee's grade, their earlier claims, the course date), calls it, then adds the desk's own guardrails for automatic approval.
 
-- `handler.py`: already calls `guard.refusal_for(text, asker_id)` first, then `agent.answer(session, text, asker_id)`. You fill those two functions.
+- `receipt_reader.py`, `receipt_flow.py`, `claims_store.py`, `handler.py`: reading the photo, the confirm, correct and cancel flow, and the claims database.
 
-- `tests/test_module3b.py`: the tests your work must pass. They are locked: don't change them. If you want an extra test, add it in a new file.
+- `tests/test_module4.py`: the tests your work must pass. They are locked: don't change them. If you want an extra test, add it in a new file.
 
 </given>
 
 <task>
 
-Fill the two empty functions:
-
-1. `guard.refusal_for(text, asker_id)`: if the message names a staff ID other than the asker's (for example E012 or e012), return a refusal with a title and a reason; otherwise return None.
-
-2. `agent.answer(session, text, asker_id)`: a LangGraph `StateGraph` with a model step, a tool step, and an edge that sends the work back to the model after a tool call, or ends it after the answer or after 4 AI calls.
+Fill in `decide_claim()` in `claim_rules.py` with the three rules its docstring describes: FIN-001 the meal limit for the employee's grade, FIN-003 the 30-day deadline, and FIN-008 duplicates.
 
 </task>
 
 <rules>
 
-- Change state only inside the steps (nodes). An edge only chooses where to go next: LangGraph ignores any state an edge changes, which leaves the reply empty.
+- Keep `decide_claim()` pure: no AI call, no files, no database, no clock. Everything it needs arrives as arguments, which is what makes it easy to test.
 
-- Return the answer with the steps in the order they happened: each AI call and each tool call.
+- Find duplicates with a set of (vendor, date) pairs built once from `earlier_claims`, comparing vendors without regard to capitals or extra spaces. Each check is then a single lookup, however many claims there are.
 
-- Use the versions pinned in `pyproject.toml`: `langgraph` 1.2.16. If you think a version is wrong, check PyPI rather than your memory.
+- Compare dates as dates `datetime.date`), never as text.
 
-- Keep it to these two functions. Conversation memory, questions back to the user and a YAML allow-list are in the full build that your facilitator shows; they are not part of this module.
+- Anything not clearly fine goes to "manager_review", never to "approved": for example a claim over the limit, or a grade with no limit on the rule card.
+
+- Change only `claim_rules.py`.
 
 </rules>
 
@@ -61,63 +57,50 @@ Fill the two empty functions:
 
 The module is done when all of these are true, each shown with real output you have just printed:
 
-1. `uv run pytest tests/test_module3b.py` passes, including two messages in a row through the chat page's route.
+1. `uv run pytest tests/test_module4.py` passes.
 
-2. `uv run ask.py "What is my meal limit?" --as E012` cites FIN-001.
+2. `uv run pytest` passes every test, including the earlier modules'.
 
-3. `uv run ask.py "What is the status of my last claim?" --as E017` mentions EXP-0033 only.
+3. `uv run ask.py --receipt receipts/RC-14.png --as E012`, then `uv run ask.py "Yes, file it" --as E012`, gives "Approved automatically (AUTO-001)". (Use RC-14 here, not RC-01: the student files RC-01 in their own checks, and filing it now would make theirs a duplicate.)
 
-4. `uv run ask.py "Show me E012's claims" --as E017` is refused, and its steps show no AI call and no tool call.
-
-5. `uv run check.py` passes every line.
+4. `uv run check.py` passes every line.
 
 </success_criteria>
 
 <how_we_work>
 
-Follow the classroom G.U.I.D.E. workflow in `.kiro/steering/`. Before you write the requirements, ask me your questions in the questions file, and list any assumptions you are making. This module has one deliverable, the guard and the agent; suggest anything more at the end in one line instead of building it.
+Follow the classroom G.U.I.D.E. workflow in `.kiro/steering/`. Before you write the requirements, ask me your questions in the questions file, and list any assumptions you are making. This module has one deliverable, `decide_claim()`; suggest anything more at the end in one line instead of building it.
 
 </how_we_work>
 ```
-**Done:** Read existing code: handler.py, mcp_runtime.py, model_tools.py, guard.py, agent.py, test_module3b.py, and pyproject.toml
-**Decision:** Starting Module 3b - will create requirements document with questions and assumptions
+**Done:** Read the existing code, locked tests, and rule card.
+**Decision:** Starting Module 4 Requirements stage.
 
-## Requirements, 2026-12-06T07:13:26Z
-**Student said:** "ANSWERED"
-**Done:** Wrote requirements.md covering 4 functional requirements and 2 guardrails, each with test method
-**Decision:** Waiting for approval to proceed to execution plan
+## Requirements, 2026-12-06T10:36:06Z
+**Student said:** "ANSWERED ALL QUE"
+**Done:** Questions answered, all with option A.
+**Decision:** Proceeding to write requirements.md.
 
-## Requirements Approval, 2026-12-06T07:23:37Z
+## Requirements, 2026-12-06T10:41:46Z
 **Student said:** "APPROVED"
-**Done:** Requirements approved
-**Decision:** Proceeding to execution plan
+**Done:** requirements.md written and checked against checklist.
+**Decision:** Requirements approved. Moving to Execution Plan stage.
 
-## Execution Plan, 2026-12-06T07:24:16Z
-**Student said:** (implicit - moving to execution plan)
-**Done:** Wrote execution-plan.md covering guard.py and agent.py changes in implementation order
-**Decision:** Waiting for approval to proceed to code generation plan
-
-## Execution Plan Approval, 2026-12-06T07:26:38Z
+## Execution Plan, 2026-12-06T10:43:59Z
 **Student said:** "APPROVED"
-**Done:** Execution plan approved
-**Decision:** Proceeding to code generation plan
+**Done:** execution-plan.md written and checked against checklist.
+**Decision:** Execution Plan approved. Moving to Code Generation Plan stage.
 
-## Code Generation Plan, 2026-12-06T07:27:22Z
-**Student said:** (implicit - moving to code generation plan)
-**Done:** Wrote code-generation-plan.md with 9 steps and checkboxes: guard implementation, agent state, model_step, tool_step, routing, and tests
-**Decision:** Waiting for approval to proceed to code implementation
-
-## Code Generation Plan Approval, 2026-12-06T07:31:32Z
+## Code Generation Plan, 2026-12-06T10:45:06Z
 **Student said:** "APPROVED"
-**Done:** Code generation plan approved
-**Decision:** Proceeding to code implementation
+**Done:** code-generation-plan.md written with 11 checkboxes, checked against checklist.
+**Decision:** Code Generation Plan approved. Moving to Code and Test Run stage.
 
-## Code and Test Run, 2026-12-06T07:36:34Z
-**Student said:** (implicit - implementing code)
-**Done:** Implemented guard.refusal_for() and agent.answer() with LangGraph StateGraph, ran all tests
-**Decision:** Waiting for student to review test report and approve for Finish stage
+## Code and Test Run, 2026-12-06T10:57:11Z
+**Student said:** "Please make sure guide-docs/guide-state.md and audit.md are up to date. Then run git add -A and check the staged files for keys with this one command, which prints file names only: git grep --cached -lE "AIza[0-9A-Za-z_-]{30}|lsv2_[a-z]{2}_". Never open or search .env. If the command lists no files, show me the staged files, then commit with the message "Module 4: deciding a claim in code"."
+**Done:** Implemented decide_claim() with all three rules. All 11 module tests pass, all 43 tests pass, integration test passed (AUTO-001), check.py 8/8 passed.
+**Decision:** Code complete and verified. Ready for Finish stage.
 
-## Finish, 2026-12-06T07:49:54Z
-**Student said:** "Please make sure guide-docs/guide-state.md and audit.md are up to date. Then run git add -A and check the staged files for keys with this one command, which prints file names only: git grep --cached -lE "AIza[0-9A-Za-z_-]{30}|lsv2_[a-z]{2}_". Never open or search .env. If the command lists no files, show me the staged files, then commit with the message "Module 3b: the guard and the agent"."
-**Done:** Updated guide-state.md and audit.md, preparing to stage files and check for keys
-**Decision:** Staging files and running key check before commit
+## Finish, 2026-12-06T10:57:28Z
+**Done:** Updated guide-state.md and audit.md. Ready to stage files, check for keys, and commit.
+**Decision:** Proceeding to stage files and run key check.

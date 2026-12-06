@@ -1,86 +1,65 @@
-# Requirements Verification Questions - Module 3b
+# Requirement verification questions for Module 4
 
-## Questions
+## Question 1: Date comparison boundary
+When checking if an expense is at most 30 days old, which date arithmetic should we use?
+- **A. `(today - expense_date).days <= 30` (Recommended)**
+- B. `(today - expense_date).days < 30`
+- C. Use calendar month boundaries instead of day count
+- D. Other (please describe)
 
-### 1. Staff ID pattern matching
-When checking for other employees' staff IDs in the guard, should we:
-
-**A.** Match only the exact pattern E followed by 3 digits (E012, e012) ✓ **Recommended**  
-**B.** Also match E followed by 2 or 4 digits  
-**C.** Match any E followed by any number of digits  
-**D.** Other (please describe)
-
-**Why A:** The task examples show E012 and e012 specifically (3 digits), and employees.csv shows all IDs follow this pattern. This keeps the guard simple and predictable.
+**Why A:** The docstring says "30 days passes, 31 fails", and the test confirms `expense_date="2026-11-09"` with `TODAY = date(2026, 12, 9)` should pass, which is exactly 30 days.
 
 [Answer]: A
 
 ---
 
-### 2. Multiple staff IDs in one message
-If a message mentions multiple staff IDs, some belonging to the asker and some not (like "Compare my claims E017 with E012's claims"), should we:
+## Question 2: Order of refusal when multiple rules fail
+If a claim is both a duplicate (FIN-008) and past the deadline (FIN-003), which rule should `decided_by` report?
+- **A. FIN-008 (duplicate check comes last, wins) (Recommended)**
+- B. FIN-003 (deadline check comes earlier)
+- C. Report both rules separated by comma
+- D. Other (please describe)
 
-**A.** Refuse if ANY staff ID in the message is not the asker's ✓ **Recommended**  
-**B.** Allow if the asker's ID is mentioned anywhere  
-**C.** Refuse only if ALL mentioned IDs are not the asker's  
-**D.** Other (please describe)
-
-**Why A:** The guardrail says "a question about another employee's claims is refused", and mixing IDs suggests accessing other employees' data. This is the safest approach.
-
-[Answer]: A
-
----
-
-### 3. Agent state structure
-The LangGraph state should track which of these:
-
-**A.** Conversation (Content list), asker_id, tools, reply, steps, usage totals, tool_results, ai_calls ✓ **Recommended**  
-**B.** Only conversation, reply, and steps  
-**C.** Everything in A plus session object  
-**D.** Other (please describe)
-
-**Why A:** We need the conversation for Gemini's format, tracking for the 4-call limit, the final reply and steps for the return value, and usage/tool_results for aggregation.
+**Why A:** The test `test_a_duplicate_wins_over_the_deadline` explicitly checks this: "a duplicate wins over the deadline" and expects `decided_by == "FIN-008"`.
 
 [Answer]: A
 
 ---
 
-### 4. When to stop the agent loop
-The agent should stop when:
+## Question 3: Vendor normalization for duplicate detection
+How should we normalize vendor names for comparison?
+- **A. Convert to uppercase and collapse multiple spaces to single space, strip leading/trailing (Recommended)**
+- B. Convert to lowercase and remove all spaces
+- C. Keep original case but normalize spaces
+- D. Other (please describe)
 
-**A.** The model returns text without tool calls, OR 4 AI calls have been made ✓ **Recommended**  
-**B.** Only when the model returns text (no limit)  
-**C.** Only after exactly 4 AI calls  
-**D.** Other (please describe)
-
-**Why A:** This matches the requirements: allow the model to answer naturally, but enforce a hard limit to prevent runaway loops and costs.
-
-[Answer]: A
-
----
-
-### 5. Handling tool errors
-If a tool call fails (raises an exception), should the agent:
-
-**A.** Pass the error to the model as a tool result, let it try again or answer ✓ **Recommended**  
-**B.** Stop immediately and return an error message  
-**C.** Skip that tool and continue without telling the model  
-**D.** Other (please describe)
-
-**Why A:** The model might be able to work around the error, try a different tool, or explain the limitation. This matches how `tool_reply()` already handles errors.
+**Why A:** The test shows `"CAFE AROMA"` should match `"Cafe  Aroma "`. Converting to uppercase and normalizing spaces (strip + collapse internal spaces) handles both case and spacing differences.
 
 [Answer]: A
 
 ---
 
-### 6. Edge routing logic
-The routing edge after the model step should:
+## Question 4: Meal limit check when grade has no limit
+When an employee's grade is not in the meal_limit dictionary (empty string or unknown grade), what should happen?
+- **A. Go to manager_review (Recommended)**
+- B. Refuse the claim
+- C. Approve if under the lowest grade's limit
+- D. Other (please describe)
 
-**A.** Go to tools if tool_calls exist AND ai_calls < MAX_AI_CALLS, else END ✓ **Recommended**  
-**B.** Always go to tools if tool_calls exist (ignore limit)  
-**C.** Check only the ai_calls limit  
-**D.** Other (please describe)
+**Why A:** The docstring says "anything not clearly fine goes to a person, never to approval" and "for example... no limit known for the grade". The test `test_no_known_limit_for_the_grade_goes_to_the_manager` confirms this.
 
-**Why A:** We must respect both conditions: if the model wants tools AND we haven't hit the limit yet. After 4 calls, we stop even if the model is still requesting tools.
+[Answer]: A
+
+---
+
+## Question 5: What to include in each check's "checked" field
+The test `test_each_check_says_what_was_compared` requires that each check's "checked" field is non-empty. What level of detail?
+- **A. Brief description: what value vs what threshold (e.g., "₹2600 vs grade 3 limit ₹2500") (Recommended)**
+- B. Just the rule name restated
+- C. Detailed formula and calculation
+- D. Other (please describe)
+
+**Why A:** The test only checks that `check["checked"]` is truthy (non-empty string). Brief, human-readable comparisons match the style in `claim_decision.py`'s AUTO-001 checks and help with debugging.
 
 [Answer]: A
 
@@ -88,18 +67,14 @@ The routing edge after the model step should:
 
 ## Assumptions
 
-1. **Case-insensitivity:** Staff IDs in messages can be uppercase (E012) or lowercase (e012), and we'll check for both.
+1. **Date strings are well-formed:** The `expense_date` string in the claim will always be in `YYYY-MM-DD` format and can be parsed with `date.fromisoformat()`.
 
-2. **Exact format:** Staff IDs are exactly the letter E (or e) followed by exactly 3 digits, matching the pattern in employees.csv.
+2. **Amount is numeric:** The `amount` field will always be a number (int or float), not a string.
 
-3. **No partial matches:** We won't flag text like "the012" or "E12" as staff IDs; we look for word boundaries.
+3. **Earlier claims structure:** Each item in `earlier_claims` has at least `vendor` and `expense_date` keys.
 
-4. **Tool execution:** Each tool call in a turn counts toward timing but not toward the 4-call AI limit (only AI calls count).
+4. **Rules structure is fixed:** The `rules` dict will always have `meal_limit` (a dict keyed by grade) and `max_age_days` (an int).
 
-5. **Empty replies:** If we stop at 4 AI calls and the model never gave text, we return an empty reply string, letting handler.py show the fallback message.
+5. **Single currency:** All amounts are in rupees (INR); no currency conversion needed.
 
-6. **State immutability in edges:** All state changes happen in node functions (model_step, tool_step), never in edge functions, because LangGraph only applies state changes from nodes.
-
-7. **Session handling:** The MCP session is passed into agent.answer() already open and will be closed by mcp_runtime after we return; we don't manage its lifecycle.
-
-8. **TypedDict vs class:** LangGraph 1.2.16 works with both TypedDict state definitions and plain dicts; we'll use TypedDict for clarity.
+6. **No timezone complexity:** All dates are business dates without time-of-day or timezone concerns.
