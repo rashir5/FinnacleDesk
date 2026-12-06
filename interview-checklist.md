@@ -39,7 +39,7 @@ For each question, write two or three sentences in your own words, with one real
 
 2. **Answer validation:** In `handbook_search.py`, I created `found_rule_ids()` which cross-references all the rule IDs provided in a response from Gemini with those which were in fact located. Even if Gemini invents a rule such as FIN-099, this will not be listed as a source. Only genuine rules, such as FIN-001, are successful in being listed as a source. The test `test_a_made_up_rule_is_never_shown_as_a_source` confirms this is functioning correctly.
 
-3. **What cannot be done:** (Modules 3-5 will cover this)
+3. **What cannot be done:**
 
 4. **API issues:** If Gemini is busy or has reached its API quota, `call_gemini()` will make 3 attempts with 1, 2 and then 4 seconds between each. If these all fail, it displays "I'm having trouble connecting right now." During my testing, this occurred when we reached our API quota.
 
