@@ -40,12 +40,17 @@ For each question, write two or three sentences in your own words, with one real
 Module 3a
 In module 3a i built server.py as MCP tool and the MCP server runs as a seperate process and it connects to mcp_runtime.py for each message, pasing the authenticated employee id . 
 
+Module 3b :
+ I built the LangGraph agent that loops between model_step (AI decides which tool) and tool_step (runs it), with a conditional edge stopping at 4 AI calls.
+
 2. **Answer validation:** In `handbook_search.py`, I created `found_rule_ids()` which cross-references all the rule IDs provided in a response from Gemini with those which were in fact located. Even if Gemini invents a rule such as FIN-099, this will not be listed as a source. Only genuine rules, such as FIN-001, are successful in being listed as a source. The test `test_a_made_up_rule_is_never_shown_as_a_source` confirms this is functioning correctly.
 
 
 3. **What cannot be done:**
  Module 3a
 the tools accepts zero inputs so the AI cannot speciy an employee ID- identity comes only from system metadata that runtime sets
+Module 3b:
+I built the guard with regex \b[Ee]\d{3}\b that blocks other employee IDs before any AI call, and the agent enforces a 4-call maximum to prevent runaway costs.
 
 4. **API issues:** If Gemini is busy or has reached its API quota, `call_gemini()` will make 3 attempts with 1, 2 and then 4 seconds between each. If these all fail, it displays "I'm having trouble connecting right now." During my testing, this occurred when we reached our API quota.
 
@@ -58,6 +63,8 @@ The employee identify comes from system metadata set by the runtime layer,never 
    - Exponential back off pauses for 1, 2 and 4 seconds to allow the API to reset itself.
    - Rules are encoded and the 5 most relevant ones are identified via a cosine similarity search.
    - A set data structure is used within `found_rule_ids()` to allow for rapid cross-referencing and so spurious rule IDs are excluded.
+   Module 3b:
+   The agent uses a directed graph with fixed nodes and conditional routing so it can't loop forever, and the guard uses regex pattern matching to catch staff IDs before they reach the model.
 
 7. **Cost and time:** The `@traceable` decorator uploads information regarding how many tokens have been used to LangSmith. Creating an index involved 12 encoding operations and was achieved in around 13 seconds. Around 1 second is also added per search before Gemini produces a response.
 
@@ -65,3 +72,6 @@ The employee identify comes from system metadata set by the runtime layer,never 
 
 Module 3a:
 I built the claims tool with zero input security enforecement - all 7 tests pass, E017 sees only 1 claim, E012 sees only their 2 claims.
+
+Module 3b:
+I built guard.refusal_for() and the complete LangGraph agent with state management and routing - all 12 tests passed in 35 seconds.
