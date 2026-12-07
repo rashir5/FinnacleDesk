@@ -53,6 +53,8 @@ Module 3b:
 I built the guard with regex \b[Ee]\d{3}\b that blocks other employee IDs before any AI call, and the agent enforces a 4-call maximum to prevent runaway costs.
 Module 4: The claim decision is pure pythone code with no AI call, so text trying to give orders like pre-approved or pay noy cannot influence the approval.
 
+Module 5: Links carry HMAC-SHA256 signatures so they can't be altered, and only first decision is recorded even if two clicks arrive at the same moment.
+
 
 4. **API issues:** If Gemini is busy or has reached its API quota, `call_gemini()` will make 3 attempts with 1, 2 and then 4 seconds between each. If these all fail, it displays "I'm having trouble connecting right now." During my testing, this occurred when we reached our API quota.
 
@@ -70,6 +72,8 @@ The employee identify comes from system metadata set by the runtime layer,never 
 
    Module 4 : A set of vendor,date tuples makes duplicate detection and the decision table in csv lets limit change without redeploying code.
 
+   Module 5: HMAC-SHA256 signatures prevent link altered, and guarded UPDATE with a status condition ensures the first click wins by checking rowcount without seperate reads.
+
 7. **Cost and time:** The `@traceable` decorator uploads information regarding how many tokens have been used to LangSmith. Creating an index involved 12 encoding operations and was achieved in around 13 seconds. Around 1 second is also added per search before Gemini produces a response.
 Module 4: The decide_claim() function costs zero tokens and runs in under 0.02 sec- only receipt reading uses AI.
 
@@ -82,3 +86,5 @@ Module 3b:
 I built guard.refusal_for() and the complete LangGraph agent with state management and routing - all 12 tests passed in 35 seconds.
 
 Module 4: I built only decide_claim()with three rules in the claim_rules.py.
+
+Module 5: I built four functions for signed approval links with HMAC-SHA256 signatures and first-click-wins logic using guarded UPDATE-the approval pages were given.
